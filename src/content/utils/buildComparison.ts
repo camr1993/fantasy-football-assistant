@@ -1,4 +1,8 @@
-import type { PlayerRecommendations } from '../../types/tips';
+import type {
+  PlayerRecommendations,
+  RecommendationReasonType,
+} from '../../types/tips';
+import { getInjuryStatusLabel } from './injuryStatus';
 
 export type EntrySource = 'current' | 'bench' | 'starting' | 'free_agent';
 
@@ -25,6 +29,12 @@ export interface ComparisonView {
   currentIndex: number;
   /** Why the top option beats the current player, best first */
   factors: string[];
+  /**
+   * What kind of call this is. A bye or an injury is not a judgement about
+   * the player, so the scores, the gap and the "either option is reasonable"
+   * hedge all have to stay out of the way.
+   */
+  kind: RecommendationReasonType;
   /** The single recommended move, or null when the player is already best */
   headline: string | null;
   /** True when the best alternative is only marginally better */
@@ -117,12 +127,23 @@ export function buildComparisonView(
   const isBestAlready = best.source === 'current';
   const runnerUp = isBestAlready ? entries[1] : undefined;
 
+  // Tips cached before reason_type shipped carry no kind, and a ranking call
+  // is what they all were
+  const kind = startBench?.reason_type ?? 'ranking';
+  const isUnavailable = kind === 'bye' || kind === 'injury';
+
   // When the player leads, the margin that matters is over the next option,
   // not over themselves
   const decidingGap = isBestAlready
     ? Math.abs(runnerUp?.gap ?? Number.POSITIVE_INFINITY)
     : (best.gap ?? 0);
-  const isMarginal = decidingGap < MARGINAL_GAP;
+
+  // A player who cannot take the field is not in a close call with anyone.
+  // Letting the score gap decide here produced "Javonte Williams is a slight
+  // edge over Christian McCaffrey" for a player on bye, and - because the
+  // real reason was rendered only when the gap was wide - suppressed the one
+  // sentence that explained the tip.
+  const isMarginal = !isUnavailable && decidingGap < MARGINAL_GAP;
 
   // Prefer the factors describing whichever option actually tops the list
   const factors =
@@ -138,14 +159,32 @@ export function buildComparisonView(
     entries,
     currentIndex,
     factors,
-    headline: buildHeadline(
-      entries[0],
-      entries[currentIndex],
-      runnerUp,
-      isMarginal
-    ),
+    kind,
+    headline: isUnavailable
+      ? buildUnavailableHeadline(
+          kind,
+          entries[currentIndex].name,
+          startBench?.injury_status
+        )
+      : buildHeadline(entries[0], entries[currentIndex], runnerUp, isMarginal),
     isMarginal,
   };
+}
+
+/**
+ * State the fact, not a comparison. Nothing about who outscores whom matters
+ * when the player has no game to play.
+ */
+function buildUnavailableHeadline(
+  kind: RecommendationReasonType,
+  name: string,
+  injuryStatus?: string
+): string {
+  if (kind === 'bye') return `${name} is on bye - no game this week`;
+
+  return injuryStatus
+    ? `${name} is listed as ${getInjuryStatusLabel(injuryStatus)}`
+    : `${name} is not expected to play this week`;
 }
 
 function buildHeadline(

@@ -36,6 +36,12 @@ function formatGap(gap: number): string {
 export function ComparisonList({ view, yahooLeagueId }: ComparisonListProps) {
   const { entries } = view;
 
+  // A player who cannot take the field is not competing with anyone, so the
+  // gap against him means nothing and a long bar reads as "he is the best
+  // option here" - exactly the wrong thing to say about a player on bye.
+  const isUnavailable = view.kind === 'bye' || view.kind === 'injury';
+  const currentLabel = view.kind === 'bye' ? 'on bye' : 'out';
+
   // Scale bars across the full range on show, so differences stay visible
   // even when every option clusters together
   const scores = entries.map((e) => e.score);
@@ -48,11 +54,14 @@ export function ComparisonList({ view, yahooLeagueId }: ComparisonListProps) {
       {entries.map((entry, index) => {
         const isCurrent = entry.source === 'current';
         const width = `${Math.max(4, ((entry.score - min) / span) * 100)}%`;
-        const barStyle = isCurrent
-          ? comparisonStyles.barCurrent
-          : (entry.gap ?? 0) > 0
-            ? comparisonStyles.barBetter
-            : comparisonStyles.bar;
+        const barStyle =
+          isCurrent && isUnavailable
+            ? comparisonStyles.bar
+            : isCurrent
+              ? comparisonStyles.barCurrent
+              : (entry.gap ?? 0) > 0
+                ? comparisonStyles.barBetter
+                : comparisonStyles.bar;
 
         return (
           <div
@@ -83,12 +92,14 @@ export function ComparisonList({ view, yahooLeagueId }: ComparisonListProps) {
             </div>
 
             <span style={comparisonStyles.sourceTag}>
-              {SOURCE_LABELS[entry.source]}
+              {isCurrent && isUnavailable
+                ? currentLabel
+                : SOURCE_LABELS[entry.source]}
             </span>
 
             <div style={{ ...barStyle, width }} />
 
-            {entry.gap !== undefined ? (
+            {entry.gap !== undefined && !isUnavailable ? (
               <span
                 style={
                   entry.gap > 0

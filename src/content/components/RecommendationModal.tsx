@@ -46,6 +46,7 @@ export function RecommendationModal({
 
   const view = buildComparisonView(recommendations, playerName);
   const current = view.entries[view.currentIndex];
+  const isUnavailable = view.kind === 'bye' || view.kind === 'injury';
 
   // Prefer whichever injury note belongs to the move being recommended
   const injuredEntry = view.entries.find(
@@ -94,9 +95,16 @@ export function RecommendationModal({
             {view.teamName ? ` · ${view.teamName}` : ''}
           </p>
 
-          <ComparisonList view={view} yahooLeagueId={yahooLeagueId} />
+          {isUnavailable && view.entries.length === 1 ? (
+            <p style={comparisonStyles.marginalNote}>
+              Nobody on your bench can fill this slot, so a free agent is the
+              only way to cover it this week.
+            </p>
+          ) : (
+            <ComparisonList view={view} yahooLeagueId={yahooLeagueId} />
+          )}
 
-          {view.factors.length > 0 && !view.isMarginal && (
+          {view.factors.length > 0 && !view.isMarginal && !isUnavailable && (
             <div style={comparisonStyles.factorsRow}>
               <span style={comparisonStyles.factorsLabel}>Why:</span>
               {view.factors.map((factor) => (

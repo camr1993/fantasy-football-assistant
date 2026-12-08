@@ -37,6 +37,27 @@ function toComparison(
   };
 }
 
+/**
+ * The best player who could actually take a slot that is being vacated.
+ *
+ * Only someone on the bench is available to move. Searching the whole ranked
+ * list returned whoever scored highest at the position, which was routinely a
+ * player already in the lineup - so a bye-week tip read "Javonte Williams is
+ * a slight edge over Christian McCaffrey" when McCaffrey was never out of the
+ * lineup to begin with. `sorted` has already dropped injured and bye players,
+ * so anyone it still holds can play.
+ */
+function bestBenchReplacement(
+  sorted: PlayerGroup[],
+  excludePlayerId: string
+): PlayerGroup | undefined {
+  return sorted.find(
+    (p) =>
+      p.player_id !== excludePlayerId &&
+      BENCH_SLOTS.includes(p.slot?.toUpperCase() || '')
+  );
+}
+
 interface RosterSlots {
   positions: Map<string, number>;
   flexSlots: number;
@@ -117,12 +138,7 @@ export function processStandardPositions(
 
       // Handle injured players currently in a starting slot
       if (isPositionStartingSlot && isInjured) {
-        const replacement = sorted.find(
-          (p) =>
-            p.player_id !== player.player_id &&
-            !injuredPlayerIds.has(p.player_id) &&
-            !byeWeekPlayerIds.has(p.player_id)
-        );
+        const replacement = bestBenchReplacement(sorted, player.player_id);
         const comparison = toComparison(replacement, player, {
           score: 100,
           name: 'any healthy player',
@@ -132,6 +148,7 @@ export function processStandardPositions(
           createRecommendation(
             player,
             'BENCH',
+            'injury',
             generateInjuryReason(player),
             comparison,
             injuryStatus
@@ -142,12 +159,7 @@ export function processStandardPositions(
 
       // Handle players on bye week currently in a starting slot
       if (isPositionStartingSlot && isOnBye) {
-        const replacement = sorted.find(
-          (p) =>
-            p.player_id !== player.player_id &&
-            !injuredPlayerIds.has(p.player_id) &&
-            !byeWeekPlayerIds.has(p.player_id)
-        );
+        const replacement = bestBenchReplacement(sorted, player.player_id);
         const comparison = toComparison(replacement, player, {
           score: 100,
           name: 'any available player',
@@ -157,6 +169,7 @@ export function processStandardPositions(
           createRecommendation(
             player,
             'BENCH',
+            'bye',
             generateByeWeekReason(player),
             comparison,
             injuryStatus
@@ -209,6 +222,7 @@ export function processStandardPositions(
           createRecommendation(
             player,
             shouldStartAtPosition ? 'START' : 'BENCH',
+            'ranking',
             reason,
             comparison,
             injuryStatus
@@ -278,15 +292,17 @@ export function processFlexPositions(
       // Handle injured players currently in a flex slot
       if (isInFlexSlot && !isBenchSlot && isInjured) {
         const teamFlexPlayers = flexEligibleByTeam.get(player.team_id) || [];
-        const comparison = toComparison(teamFlexPlayers[0], player, {
-          score: 100,
-          name: 'any healthy player',
-        });
+        const comparison = toComparison(
+          bestBenchReplacement(teamFlexPlayers, player.player_id),
+          player,
+          { score: 100, name: 'any healthy player' }
+        );
 
         recommendations.push(
           createRecommendation(
             player,
             'BENCH',
+            'injury',
             generateInjuryReason(player),
             comparison,
             injuryStatus
@@ -298,15 +314,17 @@ export function processFlexPositions(
       // Handle players on bye week currently in a flex slot
       if (isInFlexSlot && !isBenchSlot && isOnBye) {
         const teamFlexPlayers = flexEligibleByTeam.get(player.team_id) || [];
-        const comparison = toComparison(teamFlexPlayers[0], player, {
-          score: 100,
-          name: 'any available player',
-        });
+        const comparison = toComparison(
+          bestBenchReplacement(teamFlexPlayers, player.player_id),
+          player,
+          { score: 100, name: 'any available player' }
+        );
 
         recommendations.push(
           createRecommendation(
             player,
             'BENCH',
+            'bye',
             generateByeWeekReason(player),
             comparison,
             injuryStatus
@@ -359,6 +377,7 @@ export function processFlexPositions(
           createRecommendation(
             player,
             shouldStartAsFlex ? 'START' : 'BENCH',
+            'ranking',
             reason,
             comparison,
             injuryStatus
