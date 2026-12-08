@@ -44,7 +44,11 @@ export interface WaiverWireRecommendation {
  * Why a recommendation exists. A ranking call and an availability call reduce
  * to the same START/BENCH verdict, so the kind has to travel with it.
  */
-export type RecommendationReasonType = 'ranking' | 'bye' | 'injury';
+export type RecommendationReasonType =
+  | 'ranking'
+  | 'bye'
+  | 'injury'
+  | 'slot_change';
 
 export interface StartBenchRecommendation {
   player_id: string;
@@ -63,7 +67,7 @@ export interface StartBenchRecommendation {
   league_name: string;
   team_id: string;
   team_name: string;
-  recommendation: 'START' | 'BENCH';
+  recommendation: 'START' | 'BENCH' | 'MOVE';
   reason_type?: RecommendationReasonType;
   reason: string;
   confidence: RecommendationConfidence;

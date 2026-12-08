@@ -42,6 +42,10 @@ export function ComparisonList({ view, yahooLeagueId }: ComparisonListProps) {
   const isUnavailable = view.kind === 'bye' || view.kind === 'injury';
   const currentLabel = view.kind === 'bye' ? 'on bye' : 'out';
 
+  // Only a ranking call is decided by the gap. For a bye, an injury or a slot
+  // change the two players are not competing for the same thing at all.
+  const showGaps = view.kind === 'ranking';
+
   // Scale bars across the full range on show, so differences stay visible
   // even when every option clusters together
   const scores = entries.map((e) => e.score);
@@ -99,7 +103,7 @@ export function ComparisonList({ view, yahooLeagueId }: ComparisonListProps) {
 
             <div style={{ ...barStyle, width }} />
 
-            {entry.gap !== undefined && !isUnavailable ? (
+            {entry.gap !== undefined && showGaps ? (
               <span
                 style={
                   entry.gap > 0

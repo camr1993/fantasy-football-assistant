@@ -53,12 +53,22 @@ export function RecommendationIcon({
   let title = 'No changes needed';
 
   if (hasStartBench) {
-    const isStart = recommendations.startBench!.recommendation === 'START';
-    glyph = isStart ? 'start' : 'bench';
-    bgColor = isStart ? '#16a34a' : '#dc2626';
-    title = isStart
-      ? 'FantasyEdge suggests starting this player'
-      : 'FantasyEdge suggests benching this player';
+    const action = recommendations.startBench!.recommendation;
+
+    if (action === 'MOVE') {
+      // Already starting, just in the wrong slot - neither green "start" nor
+      // red "bench" describes it
+      glyph = 'move';
+      bgColor = '#4f46e5';
+      title = 'FantasyEdge suggests moving this player to another slot';
+    } else {
+      const isStart = action === 'START';
+      glyph = isStart ? 'start' : 'bench';
+      bgColor = isStart ? '#16a34a' : '#dc2626';
+      title = isStart
+        ? 'FantasyEdge suggests starting this player'
+        : 'FantasyEdge suggests benching this player';
+    }
   } else if (hasWaiverUpgrade) {
     glyph = 'waiver';
     bgColor = '#d97706';
