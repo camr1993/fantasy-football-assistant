@@ -34,7 +34,12 @@ export async function calculateWeightedScoresForLeagueWR(
     .eq('season_year', seasonYear)
     .eq('week', week)
     .eq('players.position', 'WR')
-    .not('fantasy_points', 'is', null);
+    // Not fantasy_points: a player who missed this week has a row with NULL
+    // points but a usable baseline from the weeks around it, and filtering on
+    // points dropped him here - after the recent-stats and normalisation
+    // passes had already given him one. Match the predicate the query below
+    // uses, so a player is either a candidate throughout or not at all.
+    .not('recent_mean', 'is', null);
 
   if (fetchError) {
     logger.error('Failed to fetch WR players for weighted score calculation', {
