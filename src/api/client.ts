@@ -390,6 +390,9 @@ class ApiClient {
       const { data, error } = await supabase.functions.invoke('tips', {
         body: {
           mode: 'immediate',
+          // Lets the server hold back recommendation kinds this build cannot
+          // render, so the two deploys do not have to be ordered
+          client_version: chrome.runtime.getManifest().version,
         },
       });
 

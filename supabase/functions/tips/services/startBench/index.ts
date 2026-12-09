@@ -22,6 +22,13 @@ export type { StartBenchRecommendation } from './types.ts';
  *
  * currentWeek is the week the scores come from (the last complete one);
  * upcomingWeek is the week being played, which is what bye checks apply to.
+ *
+ * allowSlotChanges gates the MOVE recommendation, which older extension
+ * builds cannot render - see utils/clientVersion.ts. Suppressing the whole
+ * promotion pass rather than filtering MOVE out of the result matters: the
+ * flex backfill it produces is only correct *because* the promotion empties
+ * the flex slot, so shipping one without the other would tell the user to
+ * start a bench player in a slot that is still occupied.
  */
 export async function getStartBenchRecommendations(
   leagueId: string,
@@ -29,7 +36,8 @@ export async function getStartBenchRecommendations(
   seasonYear: number,
   currentWeek: number,
   upcomingWeek: number,
-  userTeamIds: string[]
+  userTeamIds: string[],
+  allowSlotChanges: boolean
 ): Promise<StartBenchRecommendation[]> {
   if (userTeamIds.length === 0) return [];
 
@@ -81,15 +89,17 @@ export async function getStartBenchRecommendations(
   // Cover any starting slot the bench cannot fill by promoting a flex-slot
   // player of that position. This has to run before the flex pass, which then
   // backfills the flex slot the promotion empties.
-  const promotionRecommendations = processFlexPromotions(
-    positionGroups,
-    playersFillingPositionSlots,
-    positionShortfalls,
-    recommendations,
-    injuredPlayerIds,
-    byeWeekPlayerIds,
-    injuryStatusMap
-  );
+  const promotionRecommendations = allowSlotChanges
+    ? processFlexPromotions(
+        positionGroups,
+        playersFillingPositionSlots,
+        positionShortfalls,
+        recommendations,
+        injuredPlayerIds,
+        byeWeekPlayerIds,
+        injuryStatusMap
+      )
+    : [];
 
   // Generate recommendations for flex positions
   const flexRecommendations = processFlexPositions(

@@ -16,6 +16,7 @@ import {
   getStartBenchRecommendations,
   StartBenchRecommendation,
 } from './services/startBench/index.ts';
+import { supportsSlotChanges } from './utils/clientVersion.ts';
 
 Deno.serve(async (req) => {
   const timer = performance.start('tips_request');
@@ -43,6 +44,16 @@ Deno.serve(async (req) => {
       status: 405,
       headers: { ...corsHeaders },
     });
+  }
+
+  // Which recommendation kinds this caller can render. The body is optional
+  // and older builds send no version, so a failure to read it means "old".
+  let allowSlotChanges = false;
+  try {
+    const body = await req.json();
+    allowSlotChanges = supportsSlotChanges(body?.client_version);
+  } catch {
+    // No body, or not JSON - nothing to learn, keep the conservative default
   }
 
   try {
@@ -289,7 +300,8 @@ Deno.serve(async (req) => {
           seasonYear,
           currentWeek,
           nextWeek,
-          userTeamIds
+          userTeamIds,
+          allowSlotChanges
         );
         allStartBenchResults.push(...recommendations);
 
