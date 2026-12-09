@@ -105,16 +105,18 @@ export function RecommendationModal({
             <ComparisonList view={view} yahooLeagueId={yahooLeagueId} />
           )}
 
-          {view.factors.length > 0 && view.kind === 'ranking' && (
-            <div style={comparisonStyles.factorsRow}>
-              <span style={comparisonStyles.factorsLabel}>Why:</span>
-              {view.factors.map((factor) => (
-                <span key={factor} style={comparisonStyles.chip}>
-                  {factor} ↑
-                </span>
-              ))}
-            </div>
-          )}
+          {view.factors.length > 0 &&
+            !view.isMarginal &&
+            view.kind === 'ranking' && (
+              <div style={comparisonStyles.factorsRow}>
+                <span style={comparisonStyles.factorsLabel}>Why:</span>
+                {view.factors.map((factor) => (
+                  <span key={factor} style={comparisonStyles.chip}>
+                    {factor} ↑
+                  </span>
+                ))}
+              </div>
+            )}
 
           {view.isMarginal && (
             <p style={comparisonStyles.marginalNote}>
@@ -123,6 +125,13 @@ export function RecommendationModal({
               {hasFreeAgent
                 ? ' Worth a look if you were already considering a change, but not worth using a waiver claim on its own.'
                 : ' Both are defensible, so go with whichever you prefer.'}
+            </p>
+          )}
+
+          {!view.isMarginal && view.marginalFreeAgent && (
+            <p style={comparisonStyles.marginalNote}>
+              {view.marginalFreeAgent} grades out only fractionally higher than{' '}
+              {current.name}, which is not worth a waiver claim on its own.
             </p>
           )}
 
