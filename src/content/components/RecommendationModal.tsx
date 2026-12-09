@@ -47,6 +47,7 @@ export function RecommendationModal({
   const view = buildComparisonView(recommendations, playerName);
   const current = view.entries[view.currentIndex];
   const isUnavailable = view.kind === 'bye' || view.kind === 'injury';
+  const hasFreeAgent = view.entries.some((e) => e.source === 'free_agent');
 
   // Prefer whichever injury note belongs to the move being recommended
   const injuredEntry = view.entries.find(
@@ -104,7 +105,7 @@ export function RecommendationModal({
             <ComparisonList view={view} yahooLeagueId={yahooLeagueId} />
           )}
 
-          {view.factors.length > 0 && !view.isMarginal && !isUnavailable && (
+          {view.factors.length > 0 && view.kind === 'ranking' && (
             <div style={comparisonStyles.factorsRow}>
               <span style={comparisonStyles.factorsLabel}>Why:</span>
               {view.factors.map((factor) => (
@@ -118,8 +119,10 @@ export function RecommendationModal({
           {view.isMarginal && (
             <p style={comparisonStyles.marginalNote}>
               The difference here is small enough that either option is
-              reasonable. Worth a look if you were already considering a change,
-              but not worth using a waiver claim on its own.
+              reasonable.
+              {hasFreeAgent
+                ? ' Worth a look if you were already considering a change, but not worth using a waiver claim on its own.'
+                : ' Both are defensible, so go with whichever you prefer.'}
             </p>
           )}
 
@@ -130,7 +133,13 @@ export function RecommendationModal({
             />
           )}
 
-          {startBench?.reason && !view.isMarginal && (
+          {/*
+            Always shown. Gating this on a wide score gap meant the one
+            sentence explaining a tip disappeared exactly when the tip was
+            least obvious - and for a bye or a slot change, where the gap is
+            meaningless, it never appeared at all.
+          */}
+          {startBench?.reason && (
             <p style={comparisonStyles.marginalNote}>{startBench.reason}</p>
           )}
 

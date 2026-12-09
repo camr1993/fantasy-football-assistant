@@ -6,8 +6,14 @@ import type { RecommendationConfidence } from './types.ts';
 export function calculateConfidence(
   playerScore: number,
   comparisonScore: number,
-  recommendation: 'START' | 'BENCH'
+  recommendation: 'START' | 'BENCH' | 'MOVE'
 ): RecommendationConfidence {
+  // A slot change is not a close call between two players - the slot is empty
+  // and this is the only body available for it - so there is no gap to grade
+  if (recommendation === 'MOVE') {
+    return { level: 3, label: 'Lineup Fix' };
+  }
+
   // For START: how much better is the benched player vs the current starter
   // For BENCH: how much better is the bench alternative vs the current starter
   const scoreDiff = Math.abs(playerScore - comparisonScore);

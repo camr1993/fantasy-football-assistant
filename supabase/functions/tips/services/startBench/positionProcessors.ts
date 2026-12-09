@@ -6,6 +6,7 @@ import {
   generateByeWeekReason,
   generateFlexStartReason,
   generateFlexBenchReason,
+  generateFlexPromotionReason,
   getComparisonFactors,
 } from './reasonGenerators.ts';
 import {
@@ -64,6 +65,18 @@ interface RosterSlots {
 }
 
 /**
+ * A starting slot at a position with nobody available to fill it, because the
+ * player holding it cannot play and the bench has no cover.
+ */
+export interface PositionShortfall {
+  position: string;
+  /** How many of the position's starting slots would sit empty */
+  count: number;
+  /** The unavailable players whose slots these are */
+  vacatedBy: string[];
+}
+
+/**
  * Process standard (non-flex) position slots and generate recommendations
  */
 export function processStandardPositions(
@@ -75,9 +88,11 @@ export function processStandardPositions(
 ): {
   recommendations: StartBenchRecommendation[];
   playersFillingPositionSlots: Map<string, Set<string>>;
+  positionShortfalls: Map<string, PositionShortfall[]>;
 } {
   const recommendations: StartBenchRecommendation[] = [];
   const playersFillingPositionSlots = new Map<string, Set<string>>();
+  const positionShortfalls = new Map<string, PositionShortfall[]>();
 
   for (const [, players] of positionGroups) {
     const position = players[0]?.position;
@@ -119,6 +134,28 @@ export function processStandardPositions(
 
     if (!playersFillingPositionSlots.has(teamId)) {
       playersFillingPositionSlots.set(teamId, new Set());
+    }
+
+    // Slots that nobody on the bench can fill. The flex pass cannot see this,
+    // so without recording it a starting slot left empty by a bye simply went
+    // unmentioned even when a flex-slot player of that position could cover it.
+    const shortfall = Math.max(0, openSlots - sorted.length);
+    if (shortfall > 0) {
+      const vacatedBy = candidates
+        .filter(
+          (p) =>
+            !BENCH_SLOTS.includes(p.slot?.toUpperCase() || '') &&
+            (injuredPlayerIds.has(p.player_id) ||
+              byeWeekPlayerIds.has(p.player_id))
+        )
+        .map((p) => p.name);
+
+      if (!positionShortfalls.has(teamId)) positionShortfalls.set(teamId, []);
+      positionShortfalls.get(teamId)!.push({
+        position,
+        count: shortfall,
+        vacatedBy,
+      });
     }
 
     for (const player of candidates) {
@@ -232,7 +269,158 @@ export function processStandardPositions(
     }
   }
 
-  return { recommendations, playersFillingPositionSlots };
+  return { recommendations, playersFillingPositionSlots, positionShortfalls };
+}
+
+/**
+ * Move a flex-slot player into a starting slot his position has left empty.
+ *
+ * The position pass and the flex pass each own their own slots and never talk,
+ * so a player sitting in W/R/T was invisible to the RB pass. With McCaffrey at
+ * one RB and the other on bye, the only remaining RB was in the flex and the
+ * slot simply sat empty - no tip, nothing to act on. Promoting him and letting
+ * the flex pass backfill from the bench is strictly better than leaving a slot
+ * unfilled.
+ *
+ * Mutates playersFillingPositionSlots so the flex pass knows the promoted
+ * player is spoken for and fills the flex slot he vacates.
+ */
+export function processFlexPromotions(
+  positionGroups: Map<string, PlayerGroup[]>,
+  playersFillingPositionSlots: Map<string, Set<string>>,
+  positionShortfalls: Map<string, PositionShortfall[]>,
+  existingRecommendations: StartBenchRecommendation[],
+  injuredPlayerIds: Set<string>,
+  byeWeekPlayerIds: Set<string>,
+  injuryStatusMap: Map<string, string>
+): StartBenchRecommendation[] {
+  const recommendations: StartBenchRecommendation[] = [];
+
+  // The groups are keyed by position, and a promotion has to look across them
+  const playersByTeam = new Map<string, PlayerGroup[]>();
+  for (const [, players] of positionGroups) {
+    for (const player of players) {
+      if (!playersByTeam.has(player.team_id)) {
+        playersByTeam.set(player.team_id, []);
+      }
+      playersByTeam.get(player.team_id)!.push(player);
+    }
+  }
+
+  const isAvailable = (p: PlayerGroup) =>
+    p.has_score &&
+    !injuredPlayerIds.has(p.player_id) &&
+    !byeWeekPlayerIds.has(p.player_id);
+
+  const byScore = (a: PlayerGroup, b: PlayerGroup) =>
+    (b.weighted_score || 0) - (a.weighted_score || 0);
+
+  for (const [teamId, shortfalls] of positionShortfalls) {
+    const teamPlayers = playersByTeam.get(teamId) || [];
+
+    if (!playersFillingPositionSlots.has(teamId)) {
+      playersFillingPositionSlots.set(teamId, new Set());
+    }
+    const filling = playersFillingPositionSlots.get(teamId)!;
+
+    // Bench players who can take over a flex slot a promotion empties. With
+    // none, promoting only relocates the empty slot, so it is not worth a tip.
+    const backfill = teamPlayers
+      .filter(
+        (p) =>
+          FLEX_ELIGIBLE_POSITIONS.includes(p.position) &&
+          BENCH_SLOTS.includes(p.slot?.toUpperCase() || '') &&
+          isAvailable(p) &&
+          !filling.has(p.player_id)
+      )
+      .sort(byScore);
+
+    const promoted: PlayerGroup[] = [];
+
+    for (const shortfall of shortfalls) {
+      const flexCandidates = teamPlayers
+        .filter(
+          (p) =>
+            p.position === shortfall.position &&
+            isFlexSlot(p.slot) &&
+            isAvailable(p) &&
+            !promoted.includes(p)
+        )
+        .sort(byScore);
+
+      for (let i = 0; i < shortfall.count; i++) {
+        // Each promotion empties one flex slot, so there can only be as many
+        // promotions as the bench can cover
+        if (promoted.length >= backfill.length) break;
+
+        const player = flexCandidates[i];
+        if (!player) break;
+
+        const replacement = backfill[promoted.length];
+        promoted.push(player);
+        filling.add(player.player_id);
+
+        recommendations.push(
+          createRecommendation(
+            player,
+            'MOVE',
+            'slot_change',
+            generateFlexPromotionReason(
+              player,
+              shortfall.position,
+              shortfall.vacatedBy
+            ),
+            {
+              score: replacement.weighted_score,
+              name: replacement.name,
+              team: replacement.team,
+              slot: replacement.slot,
+            },
+            injuryStatusMap.get(player.player_id)
+          )
+        );
+
+        creditSlotCover(
+          existingRecommendations,
+          teamId,
+          shortfall.position,
+          player
+        );
+      }
+    }
+  }
+
+  return recommendations;
+}
+
+/**
+ * Point the bye or injury tip at the player now covering its slot.
+ *
+ * The two tips hang off different players, so on its own the benched player's
+ * modal would still say nobody can fill the slot while another tip quietly
+ * handles it.
+ */
+function creditSlotCover(
+  recommendations: StartBenchRecommendation[],
+  teamId: string,
+  position: string,
+  cover: PlayerGroup
+): void {
+  for (const rec of recommendations) {
+    if (
+      rec.team_id !== teamId ||
+      rec.position !== position ||
+      (rec.reason_type !== 'bye' && rec.reason_type !== 'injury')
+    ) {
+      continue;
+    }
+
+    rec.reason = `${rec.reason} ${cover.name} can cover ${position} from your ${cover.slot} slot.`;
+    rec.comparison_name = cover.name;
+    rec.comparison_score = cover.weighted_score;
+    rec.comparison_team = cover.team;
+    rec.comparison_slot = cover.slot;
+  }
 }
 
 /**

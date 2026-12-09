@@ -21,7 +21,7 @@ export interface ComparisonInfo {
  */
 export function createRecommendation(
   player: PlayerGroup,
-  recommendation: 'START' | 'BENCH',
+  recommendation: 'START' | 'BENCH' | 'MOVE',
   reasonType: RecommendationReasonType,
   reason: string,
   comparison: ComparisonInfo,

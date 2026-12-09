@@ -244,6 +244,22 @@ export function generateByeWeekReason(player: PlayerGroup): string {
 }
 
 /**
+ * Generate reason for moving a flex-slot player into an open position slot
+ */
+export function generateFlexPromotionReason(
+  player: PlayerGroup,
+  position: string,
+  vacatedBy: string[]
+): string {
+  const who =
+    vacatedBy.length > 0
+      ? `${vacatedBy.join(' and ')} cannot play, so your ${position} slot is open.`
+      : `Your ${position} slot is open.`;
+
+  return `${who} ${player.name} is the best ${position} you have available - move him from ${player.slot} to ${position}, then fill ${player.slot} from your bench.`;
+}
+
+/**
  * Generate detailed reason for starting a player in flex (W/R/T) slot
  */
 export function generateFlexStartReason(

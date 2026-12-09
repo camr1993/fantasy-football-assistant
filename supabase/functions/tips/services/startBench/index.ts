@@ -10,6 +10,7 @@ import {
 import { groupPlayersByPositionAndTeam } from './playerGrouping.ts';
 import {
   processStandardPositions,
+  processFlexPromotions,
   processFlexPositions,
 } from './positionProcessors.ts';
 import type { StartBenchRecommendation } from './types.ts';
@@ -68,7 +69,7 @@ export async function getStartBenchRecommendations(
   );
 
   // Generate recommendations for standard positions
-  const { recommendations, playersFillingPositionSlots } =
+  const { recommendations, playersFillingPositionSlots, positionShortfalls } =
     processStandardPositions(
       positionGroups,
       rosterSlots,
@@ -77,6 +78,19 @@ export async function getStartBenchRecommendations(
       injuryStatusMap
     );
 
+  // Cover any starting slot the bench cannot fill by promoting a flex-slot
+  // player of that position. This has to run before the flex pass, which then
+  // backfills the flex slot the promotion empties.
+  const promotionRecommendations = processFlexPromotions(
+    positionGroups,
+    playersFillingPositionSlots,
+    positionShortfalls,
+    recommendations,
+    injuredPlayerIds,
+    byeWeekPlayerIds,
+    injuryStatusMap
+  );
+
   // Generate recommendations for flex positions
   const flexRecommendations = processFlexPositions(
     positionGroups,
@@ -84,9 +98,13 @@ export async function getStartBenchRecommendations(
     playersFillingPositionSlots,
     injuredPlayerIds,
     byeWeekPlayerIds,
-    recommendations,
+    [...recommendations, ...promotionRecommendations],
     injuryStatusMap
   );
 
-  return [...recommendations, ...flexRecommendations];
+  return [
+    ...recommendations,
+    ...promotionRecommendations,
+    ...flexRecommendations,
+  ];
 }

@@ -143,7 +143,7 @@ export function buildComparisonView(
   // edge over Christian McCaffrey" for a player on bye, and - because the
   // real reason was rendered only when the gap was wide - suppressed the one
   // sentence that explained the tip.
-  const isMarginal = !isUnavailable && decidingGap < MARGINAL_GAP;
+  const isMarginal = kind === 'ranking' && decidingGap < MARGINAL_GAP;
 
   // Prefer the factors describing whichever option actually tops the list
   const factors =
@@ -166,9 +166,35 @@ export function buildComparisonView(
           entries[currentIndex].name,
           startBench?.injury_status
         )
-      : buildHeadline(entries[0], entries[currentIndex], runnerUp, isMarginal),
+      : kind === 'slot_change'
+        ? buildSlotChangeHeadline(
+            entries[currentIndex].name,
+            startBench?.slot,
+            startBench?.position
+          )
+        : buildHeadline(
+            entries[0],
+            entries[currentIndex],
+            runnerUp,
+            isMarginal
+          ),
     isMarginal,
   };
+}
+
+/**
+ * A slot change is an instruction, not a verdict. The player is already in
+ * the lineup and stays there - only which slot he occupies is in question -
+ * so ranking him against the bench player taking his old slot would say
+ * nothing useful.
+ */
+function buildSlotChangeHeadline(
+  name: string,
+  fromSlot?: string,
+  toPosition?: string
+): string {
+  if (!fromSlot || !toPosition) return `Move ${name} to another slot`;
+  return `Move ${name} from ${fromSlot} to ${toPosition}`;
 }
 
 /**
