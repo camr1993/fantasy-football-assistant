@@ -37,6 +37,12 @@ export interface ComparisonView {
   kind: RecommendationReasonType;
   /** The single recommended move, or null when the player is already best */
   headline: string | null;
+  /**
+   * A free agent who grades out only fractionally higher. The ADD pill on its
+   * own reads as "go spend a waiver claim", which is not the advice when the
+   * margin is this thin.
+   */
+  marginalFreeAgent?: string;
   /** True when the best alternative is only marginally better */
   isMarginal: boolean;
 }
@@ -132,11 +138,28 @@ export function buildComparisonView(
   const kind = startBench?.reason_type ?? 'ranking';
   const isUnavailable = kind === 'bye' || kind === 'injury';
 
+  // A lineup change is free and can be made right now; a waiver claim costs
+  // something and may not even be available. So when the tip is "put this
+  // player in your lineup", that is the headline - ranking him against the
+  // free agent pool instead buried the very instruction the icon advertises,
+  // and a start tip opened on "Hunter Henry is a slight edge over Mitchell
+  // Evans".
+  const action = startBench?.recommendation;
+  const leadsWithLineupMove = action === 'START' || action === 'MOVE';
+
+  // What a lineup move is actually weighed against: the other players already
+  // on the roster, not the waiver wire
+  const rosterRunnerUp = entries.find(
+    (e) => e.source !== 'current' && e.source !== 'free_agent'
+  );
+
   // When the player leads, the margin that matters is over the next option,
   // not over themselves
-  const decidingGap = isBestAlready
-    ? Math.abs(runnerUp?.gap ?? Number.POSITIVE_INFINITY)
-    : (best.gap ?? 0);
+  const decidingGap = leadsWithLineupMove
+    ? Math.abs(rosterRunnerUp?.gap ?? Number.POSITIVE_INFINITY)
+    : isBestAlready
+      ? Math.abs(runnerUp?.gap ?? Number.POSITIVE_INFINITY)
+      : (best.gap ?? 0);
 
   // A player who cannot take the field is not in a close call with anyone.
   // Letting the score gap decide here produced "Javonte Williams is a slight
@@ -145,11 +168,21 @@ export function buildComparisonView(
   // sentence that explained the tip.
   const isMarginal = kind === 'ranking' && decidingGap < MARGINAL_GAP;
 
-  // Prefer the factors describing whichever option actually tops the list
+  // Factors have to describe whatever the headline is about, which is not
+  // always the top-scoring option
+  const headlineIsFreeAgent =
+    !leadsWithLineupMove && best.source === 'free_agent';
   const factors =
-    (best.source === 'free_agent'
+    (headlineIsFreeAgent
       ? waiverUpgrades?.find((u) => u.waiver_player_name === best.name)?.factors
       : startBench?.factors) ?? [];
+
+  const topFreeAgent = entries.find((e) => e.source === 'free_agent');
+  const topFreeAgentGap = topFreeAgent?.gap ?? 0;
+  const marginalFreeAgent =
+    topFreeAgent && topFreeAgentGap > 0 && topFreeAgentGap < MARGINAL_GAP
+      ? topFreeAgent.name
+      : undefined;
 
   return {
     playerName,
@@ -172,14 +205,42 @@ export function buildComparisonView(
             startBench?.slot,
             startBench?.position
           )
-        : buildHeadline(
-            entries[0],
-            entries[currentIndex],
-            runnerUp,
-            isMarginal
-          ),
+        : leadsWithLineupMove
+          ? buildStartHeadline(
+              entries[currentIndex],
+              rosterRunnerUp,
+              isMarginal
+            )
+          : buildHeadline(
+              entries[0],
+              entries[currentIndex],
+              runnerUp,
+              isMarginal
+            ),
+    marginalFreeAgent,
     isMarginal,
   };
+}
+
+/**
+ * Say what to do with the player, not where he lands in a league-wide ranking.
+ *
+ * Only a player already in the lineup is worth naming as the one he displaces:
+ * a bench counterpart is not giving anything up, and a free agent is a
+ * different, costlier decision.
+ */
+function buildStartHeadline(
+  current: ComparisonEntry,
+  rosterRunnerUp: ComparisonEntry | undefined,
+  isMarginal: boolean
+): string {
+  if (rosterRunnerUp?.source === 'starting') {
+    return isMarginal
+      ? `${current.name} is a slight edge over ${rosterRunnerUp.name}`
+      : `Start ${current.name} over ${rosterRunnerUp.name}`;
+  }
+
+  return `Start ${current.name}`;
 }
 
 /**
