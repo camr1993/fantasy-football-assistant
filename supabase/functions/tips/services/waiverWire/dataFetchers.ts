@@ -175,6 +175,23 @@ async function getWaiverWirePlayersFallback(
 }
 
 /**
+ * How far back a rostered player's score may be drawn from.
+ *
+ * The fallback to an earlier week exists so a player who sat out the scored
+ * week is still comparable, but it had no floor. Omar Cooper Jr. played once
+ * in week 9 and not since, and in week 14 was still valued at his week-9
+ * score of 1.104 - high enough that no free agent could beat it, so the one
+ * player on the roster who most deserved dropping was never flagged.
+ *
+ * A weighted score describes a three-week window, so reaching further back
+ * than that window quotes a number about games no longer in it. Past this
+ * point the honest answer is that we have no current read on the player,
+ * which the comparison already handles: a null score offers every option at
+ * the position instead of pretending to a verdict.
+ */
+const RECENT_WEEKS = 3;
+
+/**
  * Get rostered players with their weighted scores for the given teams
  */
 export async function getRosteredPlayersWithScores(
@@ -219,8 +236,11 @@ export async function getRosteredPlayersWithScores(
     return [];
   }
 
-  // Fetch weighted scores for rostered players - get all scores for this season
-  // to find the most recent score for each player
+  // Fetch weighted scores for rostered players, falling back to an earlier
+  // week when the scored week has none - but no further back than the window
+  // those scores actually describe
+  const earliestUsableWeek = Math.max(1, currentWeek - RECENT_WEEKS + 1);
+
   const { data: scoresData, error: scoresError } = await supabase
     .from('league_calcs')
     .select(
@@ -229,6 +249,7 @@ export async function getRosteredPlayersWithScores(
     .eq('league_id', leagueId)
     .eq('season_year', seasonYear)
     .lte('week', currentWeek)
+    .gte('week', earliestUsableWeek)
     .in('player_id', playerIds)
     .not('weighted_score', 'is', null)
     .order('week', { ascending: false });
