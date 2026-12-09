@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type GlyphKind = 'start' | 'bench' | 'waiver' | 'clear';
+export type GlyphKind = 'start' | 'bench' | 'move' | 'waiver' | 'clear';
 
 interface IconGlyphProps {
   kind: GlyphKind;
@@ -49,6 +49,17 @@ export function IconGlyph({ kind }: IconGlyphProps) {
       <svg {...common}>
         <path d="M6 2.5 V9" />
         <path d="M2.75 6 L6 9.25 L9.25 6" />
+      </svg>
+    );
+  }
+
+  if (kind === 'move') {
+    // Arrows both ways: the player stays in the lineup, the slot changes
+    return (
+      <svg {...common}>
+        <path d="M6 2 V10" />
+        <path d="M3.5 4.5 L6 2 L8.5 4.5" />
+        <path d="M3.5 7.5 L6 10 L8.5 7.5" />
       </svg>
     );
   }

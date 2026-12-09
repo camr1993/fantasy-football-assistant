@@ -1,4 +1,8 @@
-import type { StartBenchRecommendation, PlayerGroup } from './types.ts';
+import type {
+  StartBenchRecommendation,
+  PlayerGroup,
+  RecommendationReasonType,
+} from './types.ts';
 import { calculateConfidence } from './confidence.ts';
 
 export interface ComparisonInfo {
@@ -17,7 +21,8 @@ export interface ComparisonInfo {
  */
 export function createRecommendation(
   player: PlayerGroup,
-  recommendation: 'START' | 'BENCH',
+  recommendation: 'START' | 'BENCH' | 'MOVE',
+  reasonType: RecommendationReasonType,
   reason: string,
   comparison: ComparisonInfo,
   injuryStatus?: string
@@ -46,6 +51,7 @@ export function createRecommendation(
     team_id: player.team_id,
     team_name: player.team_name,
     recommendation,
+    reason_type: reasonType,
     reason,
     confidence,
     injury_status: injuryStatus,

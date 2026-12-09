@@ -3,6 +3,20 @@ export interface RecommendationConfidence {
   label: string;
 }
 
+/**
+ * Why a recommendation exists.
+ *
+ * A ranking call ("someone outscores you") and an availability call ("you
+ * have no game") look identical once they are both reduced to a START/BENCH
+ * verdict plus a score, and the UI then presented a bye as a narrow scoring
+ * edge over a player who was never in question. The two need telling apart.
+ */
+export type RecommendationReasonType =
+  | 'ranking'
+  | 'bye'
+  | 'injury'
+  | 'slot_change';
+
 export interface StartBenchRecommendation {
   player_id: string;
   yahoo_player_id: string;
@@ -20,7 +34,12 @@ export interface StartBenchRecommendation {
   league_name: string;
   team_id: string;
   team_name: string;
-  recommendation: 'START' | 'BENCH';
+  /**
+   * MOVE is a player who is already starting but belongs in a different slot,
+   * so neither START nor BENCH describes what to do with him.
+   */
+  recommendation: 'START' | 'BENCH' | 'MOVE';
+  reason_type: RecommendationReasonType;
   reason: string;
   confidence: RecommendationConfidence;
   injury_status?: string; // Q, D, O, IR, etc.
