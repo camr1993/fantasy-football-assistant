@@ -23,18 +23,27 @@ const FLEX_ELIGIBLE_POSITIONS = ['WR', 'RB', 'TE'];
  * they come out ahead, so the UI can rank them against the current player.
  */
 function toComparison(
-  better: PlayerGroup | undefined,
-  worse: PlayerGroup,
-  fallback: ComparisonInfo
+  counterpart: PlayerGroup | undefined,
+  player: PlayerGroup,
+  fallback: ComparisonInfo,
+  /**
+   * Whether the counterpart is the stronger of the two. On a start tip he is
+   * not - he is the player being beaten - and computing the factors in the
+   * fixed direction listed the loser's advantages under "Why", as though they
+   * were the case for making the move.
+   */
+  counterpartIsBetter = true
 ): ComparisonInfo {
-  if (!better) return fallback;
+  if (!counterpart) return fallback;
 
   return {
-    score: better.weighted_score,
-    name: better.name,
-    team: better.team,
-    slot: better.slot,
-    factors: getComparisonFactors(better, worse),
+    score: counterpart.weighted_score,
+    name: counterpart.name,
+    team: counterpart.team,
+    slot: counterpart.slot,
+    factors: counterpartIsBetter
+      ? getComparisonFactors(counterpart, player)
+      : getComparisonFactors(player, counterpart),
   };
 }
 
@@ -236,8 +245,15 @@ export function processStandardPositions(
         // the prose from it. Generating the reason independently let the
         // sentence cite a different player than the one on screen.
         const counterpart = shouldStartAtPosition
-          ? // The player being displaced, so the UI can show who moves out
-            sorted[openSlots]
+          ? // The player being displaced, so the UI can show who moves out.
+            // The one at the cutoff is not necessarily him - he may be
+            // another bench player who was never in the lineup - so look for
+            // the best-ranked starter falling outside the open slots.
+            (sorted
+              .slice(openSlots)
+              .find(
+                (p) => !BENCH_SLOTS.includes(p.slot?.toUpperCase() || '')
+              ) ?? sorted[openSlots])
           : // The player who takes the vacated slot is the best-ranked one
             // not already starting - naming someone already in the lineup
             // produced "Start X over Y" where X had nothing to move from
@@ -250,10 +266,12 @@ export function processStandardPositions(
           ? generateStartReason(player, sorted, rank, openSlots, counterpart)
           : generateBenchReason(player, sorted, rank, openSlots, counterpart);
 
-        const comparison: ComparisonInfo = toComparison(counterpart, player, {
-          score: 0,
-          name: shouldStartAtPosition ? 'starter' : 'bench',
-        });
+        const comparison: ComparisonInfo = toComparison(
+          counterpart,
+          player,
+          { score: 0, name: shouldStartAtPosition ? 'starter' : 'bench' },
+          !shouldStartAtPosition
+        );
 
         recommendations.push(
           createRecommendation(
@@ -440,6 +458,27 @@ export function processFlexPositions(
   const recommendations: StartBenchRecommendation[] = [];
   const flexEligibleByTeam = new Map<string, PlayerGroup[]>();
 
+  // A player with no score for the week we rank on is left where he is - we
+  // have no basis for an opinion - so a flex slot he occupies is not actually
+  // open. The position pass already accounts for this; without the same count
+  // here the flex slot read as empty and the best bench option was told to
+  // start into a spot nobody was being asked to vacate, producing a lone
+  // "Start Mitchell Evans" with no corresponding bench tip anywhere.
+  const flexSlotsHeldWithoutScore = new Map<string, number>();
+  for (const [, players] of positionGroups) {
+    for (const player of players) {
+      if (!isFlexSlot(player.slot)) continue;
+      if (player.has_score) continue;
+      if (injuredPlayerIds.has(player.player_id)) continue;
+      if (byeWeekPlayerIds.has(player.player_id)) continue;
+
+      flexSlotsHeldWithoutScore.set(
+        player.team_id,
+        (flexSlotsHeldWithoutScore.get(player.team_id) ?? 0) + 1
+      );
+    }
+  }
+
   // Collect flex-eligible players (exclude injured and bye week players from flex consideration)
   for (const [, players] of positionGroups) {
     for (const player of players) {
@@ -525,6 +564,11 @@ export function processFlexPositions(
 
   // Generate flex recommendations per team
   for (const [teamId, players] of flexEligibleByTeam) {
+    const openFlexSlots = Math.max(
+      0,
+      flexSlots - (flexSlotsHeldWithoutScore.get(teamId) ?? 0)
+    );
+
     const sortedFlex = [...players].sort(
       (a, b) => (b.weighted_score || 0) - (a.weighted_score || 0)
     );
@@ -534,7 +578,7 @@ export function processFlexPositions(
       const isStartingSlot = !BENCH_SLOTS.includes(
         player.slot?.toUpperCase() || ''
       );
-      const shouldStartAsFlex = i < flexSlots;
+      const shouldStartAsFlex = i < openFlexSlots;
       const injuryStatus = injuryStatusMap.get(player.player_id);
 
       const alreadyRecommended = [
@@ -545,17 +589,27 @@ export function processFlexPositions(
 
       if (isStartingSlot !== shouldStartAsFlex) {
         const reason = shouldStartAsFlex
-          ? generateFlexStartReason(player, sortedFlex, i, flexSlots)
-          : generateFlexBenchReason(player, sortedFlex, i, flexSlots);
+          ? generateFlexStartReason(player, sortedFlex, i, openFlexSlots)
+          : generateFlexBenchReason(player, sortedFlex, i, openFlexSlots);
 
         let comparison: ComparisonInfo;
         if (shouldStartAsFlex) {
-          comparison = toComparison(sortedFlex[flexSlots], player, {
-            score: 0,
-            name: 'flex starter',
-          });
+          // The player who actually loses the slot is the best-ranked flex
+          // incumbent falling outside it. Taking the player at the cutoff
+          // instead named whoever happened to rank next - usually another
+          // bench player, who was not in the lineup to be displaced.
+          const displaced =
+            sortedFlex.slice(openFlexSlots).find((p) => isFlexSlot(p.slot)) ??
+            sortedFlex[openFlexSlots];
+
+          comparison = toComparison(
+            displaced,
+            player,
+            { score: 0, name: 'flex starter' },
+            false
+          );
         } else {
-          comparison = toComparison(sortedFlex[flexSlots - 1], player, {
+          comparison = toComparison(sortedFlex[openFlexSlots - 1], player, {
             score: 0,
             name: 'flex bench',
           });

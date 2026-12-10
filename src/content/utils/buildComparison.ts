@@ -100,12 +100,18 @@ export function buildComparisonView(
     startBench.comparison_score !== 100 &&
     startBench.comparison_score !== 0
   ) {
+    // On a start tip the counterpart is the player being beaten, not the one
+    // coming in - the tip already names who to start. Pinning a green START
+    // on him said the opposite of the headline, next to a negative gap.
+    const counterpartComesIn = startBench.recommendation !== 'START';
+
     entries.push({
       name: startBench.comparison_name,
       team: startBench.comparison_team,
       score: startBench.comparison_score,
       source: sourceForSlot(startBench.comparison_slot),
       action:
+        counterpartComesIn &&
         sourceForSlot(startBench.comparison_slot) === 'bench'
           ? 'START'
           : undefined,
